@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ObjectLens – Identify Anything</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0a0a0f; --surface: #12121a; --surface2: #1a1a26;
+      --border: rgba(255,255,255,0.08);
+      --accent: #7fff6e; --accent2: #6ee8ff; --accent3: #ff6eb4;
+      --text: #f0f0f8; --muted: #7878a0;
+      --radius: 16px;
+      --font-head: 'Syne', sans-serif;
+      --font-body: 'DM Sans', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg); color: var(--text);
+      font-family: var(--font-body); min-height: 100vh; overflow-x: hidden;
+    }
+    body::before {
+      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        radial-gradient(ellipse 60% 40% at 20% 10%, rgba(127,255,110,.06) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 40% at 80% 80%, rgba(110,232,255,.05) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 30% at 60% 40%, rgba(255,110,180,.04) 0%, transparent 60%);
+    }
+
+    /* ── HEADER ── */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 20px 40px; border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px); position: sticky; top: 0; z-index: 100;
+      background: rgba(10,10,15,.9);
+    }
+    .logo { font-family: var(--font-head); font-size: 22px; font-weight: 800; letter-spacing: -.5px; }
+    .logo span { color: var(--accent); }
+    .header-badge {
+      font-size: 11px; background: rgba(127,255,110,.1); border: 1px solid rgba(127,255,110,.2);
+      color: var(--accent); padding: 4px 10px; border-radius: 999px; font-weight: 500;
+    }
+    .api-pills { display: flex; gap: 8px; align-items: center; }
+    .api-pill {
+      display: flex; align-items: center; gap: 5px; font-size: 11px; padding: 4px 10px;
+      border-radius: 999px; border: 1px solid var(--border); color: var(--muted);
+      background: var(--surface2);
+    }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #444; }
+    .dot.ok { background: var(--accent); }
+    .dot.warn { background: #ffcc44; }
+
+    /* ── LAYOUT ── */
+    #app { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; }
+    main { flex: 1; display: grid; grid-template-columns: 400px 1fr; min-height: calc(100vh - 65px); }
+
+    /* ── LEFT PANEL ── */
+    .left-panel {
+      border-right: 1px solid var(--border); padding: 28px 24px;
+      display: flex; flex-direction: column; gap: 20px;
+    }
+    .panel-title {
+      font-family: var(--font-head); font-size: 11px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: .1em; color: var(--muted);
+    }
+
+    /* Drop zone */
+    .drop-zone {
+      border: 2px dashed var(--border); border-radius: var(--radius); padding: 36px 20px;
+      text-align: center; cursor: pointer; transition: all .3s;
+      position: relative; background: var(--surface);
+    }
+    .drop-zone:hover, .drop-zone.over { border-color: rgba(127,255,110,.4); background: rgba(127,255,110,.03); }
+    .drop-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .drop-icon { font-size: 36px; margin-bottom: 10px; display: block; }
+    .drop-text { font-size: 14px; font-weight: 500; margin-bottom: 4px; }
+    .drop-sub { font-size: 12px; color: var(--muted); }
+
+    .preview-wrap { position: relative; border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+    .preview-wrap img { width: 100%; max-height: 220px; object-fit: contain; display: block; }
+    .preview-remove {
+      position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.7); border: none;
+      color: white; border-radius: 50%; width: 26px; height: 26px; cursor: pointer;
+      font-size: 14px; display: flex; align-items: center; justify-content: center;
+    }
+
+    textarea {
+      width: 100%; background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px; color: var(--text);
+      font-family: var(--font-body); font-size: 14px; resize: vertical;
+      min-height: 90px; line-height: 1.6; transition: border-color .2s;
+    }
+    textarea:focus { outline: none; border-color: rgba(127,255,110,.4); }
+    textarea::placeholder { color: var(--muted); }
+
+    .identify-btn {
+      width: 100%; padding: 15px; background: var(--accent); color: #0a0a0f;
+      border: none; border-radius: var(--radius); font-family: var(--font-head);
+      font-size: 16px; font-weight: 700; cursor: pointer;
+      transition: all .2s; display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .identify-btn:hover:not(:disabled) { opacity: .9; transform: translateY(-1px); }
+    .identify-btn:active { transform: scale(.98); }
+    .identify-btn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+    .identify-btn.loading {
+      background: var(--surface2); color: var(--accent);
+      border: 1px solid rgba(127,255,110,.2);
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 17px; height: 17px; border: 2px solid rgba(127,255,110,.2);
+      border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite;
+    }
+
+    /* ── RIGHT PANEL ── */
+    .right-panel { padding: 32px 36px; display: flex; flex-direction: column; gap: 24px; overflow-y: auto; }
+
+    .empty-state {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center; padding: 60px;
+    }
+    .empty-icon { font-size: 60px; margin-bottom: 18px; opacity: .35; }
+    .empty-title { font-family: var(--font-head); font-size: 20px; font-weight: 700; margin-bottom: 8px; color: var(--muted); }
+    .empty-sub { font-size: 14px; color: var(--muted); opacity: .7; max-width: 340px; }
+
+    /* Result cards */
+    @keyframes fadeUp { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
+    .result-section { animation: fadeUp .35s ease both; }
+    .result-section:nth-child(2) { animation-delay:.05s; }
+    .result-section:nth-child(3) { animation-delay:.1s; }
+    .result-section:nth-child(4) { animation-delay:.15s; }
+    .result-section:nth-child(5) { animation-delay:.2s; }
+
+    .result-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 22px;
+    }
+    .card-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .card-icon {
+      width: 34px; height: 34px; border-radius: 9px;
+      display: flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0;
+    }
+    .card-icon.g { background: rgba(127,255,110,.1); }
+    .card-icon.b { background: rgba(110,232,255,.1); }
+    .card-icon.p { background: rgba(255,110,180,.1); }
+    .card-icon.o { background: rgba(255,190,60,.1); }
+    .card-label { font-family: var(--font-head); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+
+    .object-name { font-family: var(--font-head); font-size: 30px; font-weight: 800; letter-spacing: -1px; line-height: 1.1; }
+    .conf-badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 11px;
+      padding: 3px 10px; border-radius: 999px; font-weight: 500; margin-top: 8px;
+    }
+    .conf-badge.high { background: rgba(127,255,110,.1); color: var(--accent); border: 1px solid rgba(127,255,110,.2); }
+    .conf-badge.med  { background: rgba(255,200,80,.1);  color: #ffc850; border: 1px solid rgba(255,200,80,.2); }
+    .conf-badge.low  { background: rgba(255,110,180,.1); color: var(--accent3); border: 1px solid rgba(255,110,180,.2); }
+    .cat-tag { font-size: 11px; color: var(--muted); margin-top: 8px; }
+    .cat-tag span { color: var(--text); }
+
+    .result-text { font-size: 14px; line-height: 1.7; color: rgba(240,240,248,.85); }
+
+    .uses-list { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+    .uses-list li { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; line-height: 1.5; color: rgba(240,240,248,.85); }
+    .uses-list li::before { content:''; width:6px; height:6px; border-radius:50%; background:var(--accent2); margin-top:6px; flex-shrink:0; }
+
+    .steps-list { display: flex; flex-direction: column; gap: 10px; }
+    .step-item { display: flex; gap: 12px; align-items: flex-start; }
+    .step-num {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: rgba(127,255,110,.1); border: 1px solid rgba(127,255,110,.2);
+      color: var(--accent); font-size: 11px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      font-family: var(--font-head);
+    }
+    .step-text { font-size: 13px; line-height: 1.6; color: rgba(240,240,248,.85); padding-top: 2px; }
+
+    .safety-box {
+      background: rgba(255,110,180,.05); border: 1px solid rgba(255,110,180,.15);
+      border-radius: 10px; padding: 12px 14px; font-size: 13px; color: rgba(240,240,248,.8);
+      line-height: 1.6; margin-top: 10px; display: flex; gap: 9px;
+    }
+
+    /* Web sources */
+    .sources-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+    .source-link {
+      display: flex; flex-direction: column; gap: 2px; padding: 10px 12px;
+      background: var(--surface2); border-radius: 9px; border: 1px solid var(--border);
+      text-decoration: none; transition: border-color .2s;
+    }
+    .source-link:hover { border-color: rgba(110,232,255,.3); }
+    .source-link .s-title { font-size: 13px; font-weight: 500; color: var(--text); }
+    .source-link .s-url   { font-size: 11px; color: var(--accent2); }
+    .source-link .s-snip  { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+
+    /* Videos */
+    .videos-list { display: flex; flex-direction: column; gap: 10px; }
+    .video-card {
+      display: flex; gap: 12px; padding: 12px; background: var(--surface2);
+      border: 1px solid var(--border); border-radius: 12px;
+      text-decoration: none; color: inherit; transition: border-color .2s, transform .15s; cursor: pointer;
+    }
+    .video-card:hover { border-color: rgba(110,232,255,.3); transform: translateX(3px); }
+    .v-thumb { width: 112px; height: 63px; border-radius: 7px; object-fit: cover; flex-shrink: 0; background: var(--surface); }
+    .v-thumb-ph { width:112px; height:63px; border-radius:7px; background:var(--surface); display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; }
+    .v-info { flex:1; min-width:0; }
+    .v-title { font-size:13px; font-weight:500; line-height:1.4; margin-bottom:4px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .v-channel { font-size:11px; color:var(--muted); margin-bottom:4px; }
+    .v-tag { font-size:11px; color:var(--accent2); }
+    .v-search-btn {
+      display:inline-flex; align-items:center; gap:5px; margin-top:5px;
+      font-size:11px; color:var(--accent2); background:rgba(110,232,255,.07);
+      border:1px solid rgba(110,232,255,.15); padding:2px 9px; border-radius:999px; text-decoration:none;
+    }
+
+    /* Error / warning */
+    .error-box {
+      background: rgba(255,80,80,.08); border: 1px solid rgba(255,80,80,.2);
+      border-radius: 10px; padding: 14px 16px; font-size: 13px; color: #ff8080;
+      display: flex; gap: 9px; align-items: flex-start;
+    }
+
+    .warn-box {
+      background: rgba(255,200,80,.07); border: 1px solid rgba(255,200,80,.2);
+      border-radius: 10px; padding: 10px 14px; font-size: 12px; color: #ffcc50;
+      margin-top: 10px;
+    }
+
+    /* Responsive */
+    @media(max-width:860px) {
+      main { grid-template-columns:1fr; }
+      .left-panel { border-right:none; border-bottom:1px solid var(--border); }
+      header { padding:14px 20px; }
+      .right-panel { padding:24px 20px; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <!-- HEADER -->
+  <header>
+    <div style="display:flex;align-items:center;gap:12px">
+      <div class="logo">Object<span>Lens</span> ⟡</div>
+      <div class="header-badge">AI-Powered</div>
+    </div>
+    <div class="api-pills" id="api-pills">
+      <div class="api-pill"><div class="dot" id="d-ai"></div>Gemini AI</div>
+      <div class="api-pill"><div class="dot" id="d-gs"></div>Search</div>
+      <div class="api-pill"><div class="dot" id="d-yt"></div>YouTube</div>
+    </div>
+  </header>
+
+  <main>
+    <!-- LEFT PANEL -->
+    <div class="left-panel">
+      <div class="panel-title">Upload Image</div>
+
+      <!-- Drop Zone -->
+      <div id="drop-zone" class="drop-zone"
+        ondragover="ev(event,'over')" ondragleave="ev(event,'leave')" ondrop="ev(event,'drop')">
+        <input type="file" id="file-input" accept="image/*" onchange="onFileSelect(event)"/>
+        <span class="drop-icon">📸</span>
+        <div class="drop-text">Drop an image here</div>
+        <div class="drop-sub">or click to browse · PNG JPG WEBP GIF</div>
+      </div>
+      <div id="preview-wrap" class="preview-wrap" style="display:none">
+        <img id="preview-img" alt="Preview"/>
+        <button class="preview-remove" onclick="removeImg()">✕</button>
+      </div>
+
+      <!-- Text Input -->
+      <div>
+        <div class="panel-title" style="margin-bottom:8px">Describe the Object</div>
+        <textarea id="obj-text" placeholder="e.g. 'A red tool with a long wooden handle used for hammering nails...'" rows="4"></textarea>
+      </div>
+
+      <!-- Button -->
+      <button class="identify-btn" id="id-btn" onclick="identify()">
+        <span id="btn-icon">🔍</span>
+        <span id="btn-txt">Identify Object</span>
+      </button>
+
+      <!-- Hint -->
+      <p style="font-size:12px;color:var(--muted);line-height:1.5;text-align:center">
+        Provide an image, a text description, or both.<br/>
+        All API calls go through the local server.
+      </p>
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div class="right-panel" id="right-panel">
+      <div class="empty-state">
+        <div class="empty-icon">🔭</div>
+        <div class="empty-title">Ready to Identify</div>
+        <div class="empty-sub">Upload an image or describe an object, then hit "Identify Object".</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// ── image state ──
+let imgBase64 = null, imgMime = null;
+
+// ── drag/drop ──
+function ev(e, type) {
+  e.preventDefault();
+  const dz = document.getElementById('drop-zone');
+  if (type === 'over')  dz.classList.add('over');
+  if (type === 'leave') dz.classList.remove('over');
+  if (type === 'drop') {
+    dz.classList.remove('over');
+    const f = e.dataTransfer.files[0];
+    if (f && f.type.startsWith('image/')) loadImage(f);
+  }
+}
+function onFileSelect(e) { const f = e.target.files[0]; if (f) loadImage(f); }
+function loadImage(file) {
+  const r = new FileReader();
+  r.onload = (e) => {
+    imgMime   = file.type;
+    const full = e.target.result;
+    imgBase64 = full.split(',')[1];
+    document.getElementById('preview-img').src = full;
+    document.getElementById('preview-wrap').style.display = 'block';
+    document.getElementById('drop-zone').style.display = 'none';
+  };
+  r.readAsDataURL(file);
+}
+function removeImg() {
+  imgBase64 = imgMime = null;
+  document.getElementById('preview-img').src = '';
+  document.getElementById('preview-wrap').style.display = 'none';
+  document.getElementById('drop-zone').style.display = 'block';
+  document.getElementById('file-input').value = '';
+}
+
+// ── API status pills ──
+async function loadStatus() {
+  try {
+    const s = await fetch('/api/status').then(r => r.json());
+    setDot('d-ai', s.anthropic);
+    setDot('d-gs', s.googleSearch);
+    setDot('d-yt', s.youtube);
+  } catch { /* server not running yet */ }
+}
+function setDot(id, ok) {
+  const el = document.getElementById(id);
+  if (el) { el.classList.toggle('ok', ok); el.classList.toggle('warn', !ok); }
+}
+
+// ── identify ──
+async function identify() {
+  const text = document.getElementById('obj-text').value.trim();
+  if (!imgBase64 && !text) { alert('Please upload an image or describe the object.'); return; }
+
+  setBusy(true);
+  showLoader();
+
+  try {
+    // 1. Identify
+    const idRes = await fetch('/api/identify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, imageBase64: imgBase64, imageMime: imgMime }),
+    }).then(r => r.json());
+
+    if (!idRes.success) throw new Error(idRes.error || 'Identification failed.');
+    const info = idRes.data;
+
+    // 2. Web search
+    let webSources = [];
+    try {
+      const sr = await fetch(`/api/search?q=${encodeURIComponent(info.name + ' uses guide')}`).then(r => r.json());
+      webSources = sr.results || [];
+    } catch {}
+
+    // 3. YouTube
+    let videos = [];
+    const ytQuery = (info.videoQueries && info.videoQueries[0]) || `${info.name} tutorial beginner`;
+    try {
+      const yr = await fetch(`/api/youtube?q=${encodeURIComponent(ytQuery)}`).then(r => r.json());
+      videos = yr.videos || [];
+    } catch {}
+
+    renderResults(info, webSources, videos, info.videoQueries || []);
+  } catch(err) {
+    renderError(err.message);
+  } finally {
+    setBusy(false);
+  }
+}
+
+function setBusy(on) {
+  const btn  = document.getElementById('id-btn');
+  const icon = document.getElementById('btn-icon');
+  const txt  = document.getElementById('btn-txt');
+  btn.disabled = on;
+  btn.classList.toggle('loading', on);
+  if (on) { icon.innerHTML = '<div class="spinner"></div>'; txt.textContent = 'Analyzing…'; }
+  else    { icon.textContent = '🔍'; txt.textContent = 'Identify Object'; }
+}
+
+function showLoader() {
+  document.getElementById('right-panel').innerHTML = `
+    <div class="empty-state">
+      <div class="empty-icon" style="animation:spin 1.5s linear infinite;opacity:.6">⟡</div>
+      <div class="empty-title">Analyzing…</div>
+      <div class="empty-sub">Identifying object, fetching sources and videos…</div>
+    </div>`;
+}
+
+// ── render ──
+function renderResults(info, sources, videos, ytQueries) {
+  const panel = document.getElementById('right-panel');
+  panel.innerHTML = '';
+
+  const cc = info.confidence === 'high' ? 'high' : info.confidence === 'medium' ? 'med' : 'low';
+  const cl = info.confidence === 'high' ? '✓ High Confidence' : info.confidence === 'medium' ? '~ Medium Confidence' : '? Low Confidence';
+
+  // ① Object name
+  panel.innerHTML += sec(`
+    <div class="card-header"><div class="card-icon g">🎯</div><div class="card-label">Identified Object</div></div>
+    <div class="object-name">${esc(info.name)}</div>
+    <div><span class="conf-badge ${cc}">${cl}</span></div>
+    ${info.category ? `<div class="cat-tag">Category: <span>${cap(info.category)}</span></div>` : ''}
+  `);
+
+  // ② Description + web sources
+  panel.innerHTML += sec(`
+    <div class="card-header"><div class="card-icon b">📖</div><div class="card-label">Description</div></div>
+    <p class="result-text">${esc(info.description)}</p>
+    ${sources.length ? `<div class="sources-grid">${sources.map(s => `
+      <a class="source-link" href="${s.link}" target="_blank" rel="noopener">
+        <span class="s-title">${esc(s.title)}</span>
+        <span class="s-url">${esc(s.displayLink)}</span>
+        ${s.snippet ? `<span class="s-snip">${esc(s.snippet)}</span>` : ''}
+      </a>`).join('')}</div>` : ''}
+  `);
+
+  // ③ Uses
+  if (info.uses?.length) {
+    panel.innerHTML += sec(`
+      <div class="card-header"><div class="card-icon p">⚡</div><div class="card-label">Main Uses</div></div>
+      <ul class="uses-list">${info.uses.map(u => `<li>${esc(u)}</li>`).join('')}</ul>
+    `);
+  }
+
+  // ④ How to use
+  if (info.howToUse?.length) {
+    panel.innerHTML += sec(`
+      <div class="card-header"><div class="card-icon o">📋</div><div class="card-label">How to Use</div></div>
+      <div class="steps-list">
+        ${info.howToUse.map((s,i) => `
+          <div class="step-item">
+            <div class="step-num">${i+1}</div>
+            <div class="step-text">${esc(s)}</div>
+          </div>`).join('')}
+      </div>
+      ${info.safetyTips ? `<div class="safety-box"><span>⚠️</span><span><strong style="color:var(--accent3)">Safety:</strong> ${esc(info.safetyTips)}</span></div>` : ''}
+    `);
+  }
+
+  // ⑤ Videos
+  const reasons = ['Beginner tutorial', 'Tips & techniques', 'Safety & best practices'];
+  if (videos.length) {
+    panel.innerHTML += sec(`
+      <div class="card-header"><div class="card-icon b">🎥</div><div class="card-label">Recommended Videos</div></div>
+      <div class="videos-list">${videos.map((v, i) => `
+        <a class="video-card" href="${v.url}" target="_blank" rel="noopener">
+          ${v.thumbnail
+            ? `<img class="v-thumb" src="${v.thumbnail}" alt="" loading="lazy"/>`
+            : `<div class="v-thumb-ph">▶️</div>`}
+          <div class="v-info">
+            <div class="v-title">${esc(v.title)}</div>
+            <div class="v-channel">${esc(v.channel)}</div>
+            <div class="v-tag">★ ${reasons[i] || 'Relevant guide'}</div>
+          </div>
+        </a>`).join('')}
+      </div>
+    `);
+  } else if (ytQueries.length) {
+    // Fallback: show search links
+    panel.innerHTML += sec(`
+      <div class="card-header"><div class="card-icon b">🎥</div><div class="card-label">Search Videos</div></div>
+      <div class="warn-box">YouTube API not configured — here are suggested searches:</div>
+      <div class="videos-list" style="margin-top:10px">${ytQueries.map((q, i) => `
+        <a class="video-card" href="https://www.youtube.com/results?search_query=${encodeURIComponent(q)}" target="_blank" rel="noopener">
+          <div class="v-thumb-ph">🔍</div>
+          <div class="v-info">
+            <div class="v-title">${esc(q)}</div>
+            <div class="v-tag">${reasons[i] || 'Relevant guide'}</div>
+            <span class="v-search-btn">Search on YouTube →</span>
+          </div>
+        </a>`).join('')}
+      </div>
+    `);
+  }
+
+  // Re-analyze
+  panel.innerHTML += `<div class="result-section" style="text-align:center;padding-bottom:40px">
+    <button onclick="identify()" style="background:var(--surface);border:1px solid var(--border);color:var(--muted);
+      padding:9px 22px;border-radius:10px;cursor:pointer;font-family:var(--font-body);font-size:13px;
+      transition:all .2s" onmouseover="this.style.color='var(--text)'" onmouseout="this.style.color='var(--muted)'">
+      🔄 Analyze Again
+    </button></div>`;
+}
+
+function sec(inner) {
+  return `<div class="result-section"><div class="result-card">${inner}</div></div>`;
+}
+
+function renderError(msg) {
+  document.getElementById('right-panel').innerHTML = `
+    <div class="result-section">
+      <div class="error-box">⚠️ <div><strong>Error</strong><br/>${esc(msg)}</div></div>
+    </div>
+    <div style="text-align:center">
+      <button onclick="identify()" style="background:var(--surface);border:1px solid var(--border);color:var(--muted);
+        padding:9px 22px;border-radius:10px;cursor:pointer;font-family:var(--font-body);font-size:13px;">
+        🔄 Try Again
+      </button>
+    </div>`;
+}
+
+function esc(s) { return s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') : ''; }
+function cap(s) { return s ? s.charAt(0).toUpperCase()+s.slice(1) : ''; }
+
+// init
+loadStatus();
+</script>
+</body>
+</html>
